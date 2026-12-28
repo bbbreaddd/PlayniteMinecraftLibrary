@@ -14,6 +14,9 @@ public class MultiMcMetadataProvider : LibraryMetadataProvider
 
     private static readonly Regex PluginProvidedImageRegex = new(@"^(\d+\.\d+)\.png$", RegexOptions.Compiled | RegexOptions.ECMAScript);
 
+    // Icon formats supported by both Prism Launcher and Playnite (Playnite can't display .svg)
+    private static readonly string[] IconExtensions = { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico" };
+
     private readonly record struct Version(string VersionString)
     {
         public bool IsMatch(string targetVersion)
@@ -79,18 +82,25 @@ public class MultiMcMetadataProvider : LibraryMetadataProvider
 
     private MetadataFile? GetValidIcon(InstanceCfg instanceCfg)
     {
-        var pathOptions = new[]
-        {
-            _library.Launcher != null ? Path.Combine(_library.Launcher.DataDirectory, $"icons/{instanceCfg.IconKey}.png") : null,
-            _library.Launcher != null ? Path.Combine(_library.Launcher.InstallDirectory, $"icons/{instanceCfg.IconKey}.png") : null,
-            Path.Combine(MultiMcLibrary.AssemblyPath, $"icons/{instanceCfg.IconKey}.png"),
-        };
-
-        // Logger.Info(Path.Combine(_library.MultiMcPath, $"icons/{instanceCfg.IconKey}.png"));
-        // Logger.Info(Path.Combine(MultiMcLibrary.AssemblyPath, $"icons/{instanceCfg.IconKey}.png"));
-
-        var foundPath = pathOptions.FirstOrDefault(File.Exists);
+        var foundPath = FindIconPath(_library.Launcher, instanceCfg.IconKey);
         return foundPath != null ? new MetadataFile(foundPath) : null;
+    }
+
+    private static string? FindIconPath(BaseLauncher? launcher, string? iconKey)
+    {
+        if (string.IsNullOrEmpty(iconKey))
+        {
+            return null;
+        }
+
+        var directories = new[] { launcher?.DataDirectory, launcher?.InstallDirectory, MultiMcLibrary.AssemblyPath };
+
+        return (
+            from directory in directories
+            where directory != null
+            from extension in IconExtensions
+            select Path.Combine(directory, "icons", iconKey + extension)
+        ).FirstOrDefault(File.Exists);
     }
 
     private static MetadataFile? GetPluginCover(string? version)
